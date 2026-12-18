@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bookshelf</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="page">
+    <header class="mast">
+      <div>
+        <p class="eyebrow">On this machine</p>
+        <h1>Bookshelf — by Garret Starke</h1>
+      </div>
+      <p id="summary" class="summary">Loading your list…</p>
+    </header>
+
+    <form id="add-form" class="add-card">
+      <div class="field grow">
+        <label for="title">Title</label>
+        <input id="title" name="title" required maxlength="300" autocomplete="off" placeholder="The book">
+      </div>
+      <div class="field">
+        <label for="author">Author</label>
+        <input id="author" name="author" maxlength="200" autocomplete="off" placeholder="Optional">
+      </div>
+      <div class="field status-field">
+        <label for="status">Shelf</label>
+        <select id="status" name="status">
+          <option value="want">Want to read</option>
+          <option value="reading">Reading</option>
+          <option value="finished">Finished</option>
+        </select>
+      </div>
+      <div class="field notes-field">
+        <label for="notes">Notes</label>
+        <input id="notes" name="notes" maxlength="5000" autocomplete="off" placeholder="Why it belongs here">
+      </div>
+      <button type="submit" class="add-button">Add book</button>
+      <p id="form-error" class="form-error" hidden></p>
+    </form>
+
+    <div class="toolbar">
+      <div class="filters" role="tablist" aria-label="Shelf">
+        <button type="button" class="filter is-active" data-status="all" role="tab" aria-selected="true">All</button>
+        <button type="button" class="filter" data-status="reading" role="tab" aria-selected="false">Reading</button>
+        <button type="button" class="filter" data-status="want" role="tab" aria-selected="false">Want to read</button>
+        <button type="button" class="filter" data-status="finished" role="tab" aria-selected="false">Finished</button>
+      </div>
+      <label class="search">
+        <span class="visually-hidden">Search books</span>
+        <input id="search" type="search" placeholder="Search title or author" autocomplete="off">
+      </label>
+    </div>
+
+    <p id="banner" class="banner" hidden></p>
+    <div id="list" class="list"></div>
+  </div>
+  <script src="/app.js"></script>
+  <noscript>Bookshelf needs JavaScript to show and edit your list.</noscript>
+</body>
+</html>

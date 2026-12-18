@@ -1,0 +1,284 @@
+const STATUSES = [
+  { id: "reading", label: "Reading" },
+  { id: "want", label: "Want to read" },
+  { id: "finished", label: "Finished" },
+];
+
+const statusLabel = Object.fromEntries(STATUSES.map((status) => [status.id, status.label]));
+
+const state = {
+  books: [],
+  filter: "all",
+  query: "",
+};
+
+const listEl = document.querySelector("#list");
+const summaryEl = document.querySelector("#summary");
+const bannerEl = document.querySelector("#banner");
+const form = document.querySelector("#add-form");
+const formError = document.querySelector("#form-error");
+const searchEl = document.querySelector("#search");
+
+function showBanner(message) {
+  bannerEl.hidden = !message;
+  bannerEl.textContent = message || "";
+}
+
+async function request(url, options) {
+  const response = await fetch(url, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.error || "Request failed");
+  }
+  return data;
+}
+
+async function loadBooks() {
+  state.books = await request("/api/books");
+  render();
+}
+
+function counts() {
+  const tally = { all: state.books.length, want: 0, reading: 0, finished: 0 };
+  for (const book of state.books) tally[book.status] += 1;
+  return tally;
+}
+
+function visibleBooks() {
+  const query = state.query.trim().toLowerCase();
+  return state.books.filter((book) => {
+    const matchesShelf = state.filter === "all" || book.status === state.filter;
+    const haystack = `${book.title} ${book.author} ${book.format || ""}`.toLowerCase();
+    return matchesShelf && (!query || haystack.includes(query));
+  });
+}
+
+function optionList(selected) {
+  return STATUSES.map(
+    (status) =>
+      `<option value="${status.id}"${status.id === selected ? " selected" : ""}>${status.label}</option>`
+  ).join("");
+}
+
+function bookCard(book) {
+  const article = document.createElement("article");
+  article.className = "book";
+  article.dataset.status = book.status;
+  article.dataset.id = String(book.id);
+  article.innerHTML = `
+    <div class="spine" aria-hidden="true"></div>
+    <div class="book-body">
+      <div>
+        <h3></h3>
+        <p class="author"></p>
+      </div>
+      <div class="book-actions">
+        <label>
+          <span class="visually-hidden">Shelf for this book</span>
+          <select class="status">${optionList(book.status)}</select>
+        </label>
+        <div class="row-buttons">
+          <button type="button" class="text-button edit">Edit</button>
+          <button type="button" class="text-button danger delete">Remove</button>
+        </div>
+      </div>
+      <p class="saved" hidden></p>
+    </div>
+  `;
+  article.querySelector("h3").textContent = book.title;
+  const byline = [book.author || "Author unknown", book.format].filter(Boolean).join(" · ");
+  article.querySelector(".author").textContent = byline;
+  return article;
+}
+
+function render() {
+  const tally = counts();
+  const reading = tally.reading === 1 ? "1 book open" : `${tally.reading} books open`;
+  const waiting = tally.want === 1 ? "1 waiting" : `${tally.want} waiting`;
+  summaryEl.textContent = state.books.length
+    ? `${reading} · ${waiting}`
+    : "Your shelves are empty";
+
+  for (const button of document.querySelectorAll(".filter")) {
+    const status = button.dataset.status;
+    const count = tally[status];
+    const name = status === "all" ? "All" : statusLabel[status];
+    button.textContent = `${name} ${count}`;
+    const active = status === state.filter;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-selected", active ? "true" : "false");
+  }
+
+  const books = visibleBooks();
+  listEl.replaceChildren();
+  if (!books.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty";
+    empty.textContent = state.books.length
+      ? "Nothing matches this shelf."
+      : "Add the first book you want to read.";
+    listEl.append(empty);
+    return;
+  }
+
+  const groups = state.filter === "all"
+    ? STATUSES.map((status) => ({
+        label: status.label,
+        books: books.filter((book) => book.status === status.id),
+      })).filter((group) => group.books.length)
+    : [{ label: statusLabel[state.filter], books }];
+
+  for (const group of groups) {
+    const section = document.createElement("section");
+    section.className = "shelf";
+    const heading = document.createElement("h2");
+    heading.textContent = group.label;
+    const stack = document.createElement("div");
+    stack.className = "shelf-books";
+    stack.append(...group.books.map(bookCard));
+    section.append(heading, stack);
+    listEl.append(section);
+  }
+}
+
+function replaceBook(book) {
+  state.books = state.books.map((item) => (item.id === book.id ? book : item));
+  render();
+}
+
+function flash(article, message) {
+  const note = article.querySelector(".saved");
+  if (!note) return;
+  note.hidden = false;
+  note.textContent = message;
+}
+
+listEl.addEventListener("change", async (event) => {
+  const select = event.target.closest(".status");
+  if (!select) return;
+  const article = select.closest(".book");
+  const id = Number(article.dataset.id);
+  const previous = state.books.find((book) => book.id === id);
+  try {
+    const book = await request(`/api/books/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: select.value }),
+    });
+    replaceBook(book);
+  } catch (error) {
+    select.value = previous?.status || "want";
+    showBanner(error.message);
+  }
+});
+
+listEl.addEventListener("click", async (event) => {
+  const article = event.target.closest(".book");
+  if (!article) return;
+  const id = Number(article.dataset.id);
+  const book = state.books.find((item) => item.id === id);
+  if (!book) return;
+
+  if (event.target.closest(".delete")) {
+    if (!window.confirm(`Remove “${book.title}” from your bookshelf?`)) return;
+    try {
+      await request(`/api/books/${id}`, { method: "DELETE" });
+      state.books = state.books.filter((item) => item.id !== id);
+      showBanner("");
+      render();
+    } catch (error) {
+      showBanner(error.message);
+    }
+    return;
+  }
+
+  if (event.target.closest(".edit")) {
+    openEditor(article, book);
+  }
+});
+
+function openEditor(article, book) {
+  if (article.querySelector(".editor")) return;
+  const body = article.querySelector(".book-body");
+  const editor = document.createElement("form");
+  editor.className = "editor";
+  editor.innerHTML = `
+    <div class="edit-grid">
+      <label>Title <input name="title" required maxlength="300"></label>
+      <label>Author <input name="author" maxlength="200"></label>
+    </div>
+    <label>Notes <textarea class="notes" name="notes" maxlength="5000"></textarea></label>
+    <div class="row-buttons">
+      <button type="submit" class="text-button">Save</button>
+      <button type="button" class="text-button cancel">Cancel</button>
+    </div>
+  `;
+  editor.elements.title.value = book.title;
+  editor.elements.author.value = book.author;
+  editor.elements.notes.value = book.notes;
+  editor.querySelector(".cancel").addEventListener("click", () => editor.remove());
+  editor.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      const updated = await request(`/api/books/${book.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          title: editor.elements.title.value,
+          author: editor.elements.author.value,
+          notes: editor.elements.notes.value,
+        }),
+      });
+      showBanner("");
+      replaceBook(updated);
+    } catch (error) {
+      showBanner(error.message);
+    }
+  });
+  body.append(editor);
+  editor.elements.title.focus();
+}
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  formError.hidden = true;
+  const payload = {
+    title: form.elements.title.value,
+    author: form.elements.author.value,
+    status: form.elements.status.value,
+    notes: form.elements.notes.value,
+  };
+  try {
+    const book = await request("/api/books", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    state.books = [book, ...state.books];
+    form.reset();
+    state.filter = book.status === "want" ? state.filter : state.filter;
+    showBanner("");
+    render();
+    form.elements.title.focus();
+  } catch (error) {
+    formError.hidden = false;
+    formError.textContent = error.message;
+  }
+});
+
+document.querySelector(".filters").addEventListener("click", (event) => {
+  const button = event.target.closest(".filter");
+  if (!button) return;
+  state.filter = button.dataset.status;
+  render();
+});
+
+searchEl.addEventListener("input", () => {
+  state.query = searchEl.value;
+  render();
+});
+
+loadBooks().catch((error) => {
+  summaryEl.textContent = "Could not load your books";
+  showBanner(error.message);
+});
