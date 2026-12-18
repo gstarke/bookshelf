@@ -176,7 +176,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error_json(400, str(exc))
             return
 
-        unknown = set(payload) - {"title", "author", "notes", "status", "format"}
+        unknown = set(payload) - {"title", "author", "notes", "status", "format", "published_date"}
         if unknown or not fields:
             self.send_error_json(400, "nothing to update")
             return
