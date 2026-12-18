@@ -35,10 +35,11 @@ def connect():
         CREATE TABLE IF NOT EXISTS books (
             id INTEGER PRIMARY KEY,
             title TEXT NOT NULL,
-            author TEXT NOT NULL DEFAULT '',
+            author TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'want'
                 CHECK (status IN ('want', 'reading', 'finished')),
             format TEXT NOT NULL DEFAULT '',
+            published_date TEXT NOT NULL,
             notes TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
             updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
@@ -48,6 +49,8 @@ def connect():
     columns = {row[1] for row in conn.execute("PRAGMA table_info(books)")}
     if "format" not in columns:
         conn.execute("ALTER TABLE books ADD COLUMN format TEXT NOT NULL DEFAULT ''")
+    if "published_date" not in columns:
+        conn.execute("ALTER TABLE books ADD COLUMN published_date TEXT NOT NULL DEFAULT 'Unknown'")
     conn.commit()
     return conn
 
@@ -59,6 +62,7 @@ def book_from_row(row):
         "author": row["author"],
         "status": row["status"],
         "format": row["format"],
+        "published_date": row["published_date"],
         "notes": row["notes"],
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
@@ -94,12 +98,17 @@ class Handler(BaseHTTPRequestHandler):
         try:
             payload = self.read_json()
             title = clean_text(payload.get("title"), 300)
-            author = clean_text(payload.get("author", ""), 200)
+            author = clean_text(payload.get("author"), 200)
+            published_date = clean_text(payload.get("published_date"), 100)
             notes = clean_text(payload.get("notes", ""), 5000)
             book_format = clean_text(payload.get("format", ""), 80)
             status = payload.get("status", "want")
             if not title:
                 raise ValueError("title is required")
+            if not author:
+                raise ValueError("author is required")
+            if not published_date:
+                raise ValueError("published_date is required")
             if status not in STATUSES:
                 raise ValueError("invalid status")
         except ValueError as exc:
@@ -112,10 +121,10 @@ class Handler(BaseHTTPRequestHandler):
         with connect() as conn:
             cur = conn.execute(
                 """
-                INSERT INTO books (title, author, status, format, notes)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO books (title, author, status, format, published_date, notes)
+                VALUES (?, ?, ?, ?, ?, ?)
                 """,
-                (title, author, status, book_format, notes),
+                (title, author, status, book_format, published_date, notes),
             )
             row = conn.execute(
                 "SELECT * FROM books WHERE id = ?", (cur.lastrowid,)
@@ -154,6 +163,9 @@ class Handler(BaseHTTPRequestHandler):
             if "format" in payload:
                 fields.append("format = ?")
                 values.append(clean_text(payload.get("format"), 80))
+            if "published_date" in payload:
+                fields.append("published_date = ?")
+                values.append(clean_text(payload.get("published_date"), 100))
             if "status" in payload:
                 status = payload.get("status")
                 if status not in STATUSES:
@@ -239,7 +251,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", MIME.get(candidate.suffix, "application/octet-stream"))
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
         self.end_headers()
         self.wfile.write(body)
 

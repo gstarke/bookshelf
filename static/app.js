@@ -51,7 +51,7 @@ function visibleBooks() {
   const query = state.query.trim().toLowerCase();
   return state.books.filter((book) => {
     const matchesShelf = state.filter === "all" || book.status === state.filter;
-    const haystack = `${book.title} ${book.author} ${book.format || ""}`.toLowerCase();
+    const haystack = `${book.title} ${book.author} ${book.published_date || ""} ${book.format || ""}`.toLowerCase();
     return matchesShelf && (!query || haystack.includes(query));
   });
 }
@@ -89,7 +89,7 @@ function bookCard(book) {
     </div>
   `;
   article.querySelector("h3").textContent = book.title;
-  const byline = [book.author || "Author unknown", book.format].filter(Boolean).join(" · ");
+  const byline = [book.author || "Author unknown", book.published_date, book.format].filter(Boolean).join(" · ");
   article.querySelector(".author").textContent = byline;
   return article;
 }
@@ -208,6 +208,7 @@ function openEditor(article, book) {
     <div class="edit-grid">
       <label>Title <input name="title" required maxlength="300"></label>
       <label>Author <input name="author" maxlength="200"></label>
+      <label>Published <input name="published_date" maxlength="100"></label>
     </div>
     <label>Notes <textarea class="notes" name="notes" maxlength="5000"></textarea></label>
     <div class="row-buttons">
@@ -217,6 +218,7 @@ function openEditor(article, book) {
   `;
   editor.elements.title.value = book.title;
   editor.elements.author.value = book.author;
+  editor.elements.published_date.value = book.published_date;
   editor.elements.notes.value = book.notes;
   editor.querySelector(".cancel").addEventListener("click", () => editor.remove());
   editor.addEventListener("submit", async (event) => {
@@ -227,6 +229,7 @@ function openEditor(article, book) {
         body: JSON.stringify({
           title: editor.elements.title.value,
           author: editor.elements.author.value,
+          published_date: editor.elements.published_date.value,
           notes: editor.elements.notes.value,
         }),
       });
@@ -246,6 +249,7 @@ form.addEventListener("submit", async (event) => {
   const payload = {
     title: form.elements.title.value,
     author: form.elements.author.value,
+    published_date: form.elements.published_date.value,
     status: form.elements.status.value,
     notes: form.elements.notes.value,
   };
