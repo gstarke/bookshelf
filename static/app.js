@@ -208,7 +208,7 @@ function openEditor(article, book) {
     <div class="edit-grid">
       <label>Title <input name="title" required maxlength="300"></label>
       <label>Author <input name="author" required maxlength="200"></label>
-      <label>Published <input name="published_date" required maxlength="100"></label>
+      <label>Published <input type="date" name="published_date" required></label>
     </div>
     <label>Notes <textarea class="notes" name="notes" maxlength="5000"></textarea></label>
     <div class="row-buttons">
