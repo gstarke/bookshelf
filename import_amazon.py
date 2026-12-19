@@ -1,60 +1,63 @@
 #!/usr/bin/env python3
-"""Import an Amazon list CSV into the local bookshelf database."""
+"""Import an Amazon list CSV into the local bookshelf database using upsert."""
 
 import csv
-from datetime import datetime
-from pathlib import Path
+import os
 from server import connect, DB_PATH
 
-def import_from_csv(csv_path):
-    if not csv_path.exists():
-        raise FileNotFoundError(f"CSV file not found: {csv_path}")
+CSV_PATH = "bookshelf/amazon_reading_list.csv"
 
-    with open(csv_path, mode='r', encoding='utf-8') as f:
+def main():
+    if not os.path.exists(CSV_PATH):
+        print(f"File {CSV_PATH} not found.")
+        return
+
+    with open(CSV_PATH, mode='r', encoding='utf-8') as f:
         reader = csv.DictReader(f)
         books = list(reader)
 
+    if not books:
+        print("No books found in CSV.")
+        return
+
     conn = connect()
     try:
-        # Clear existing database
-        conn.execute("DELETE FROM books")
+        inserted = 0
+        updated = 0
         
-        # Prepare data for insertion
-        now = datetime.now().strftime("%Y-%m-%dT%H:%M:%fZ")
+        for book in books:
+            title = book.get('Title', '')
+            author = book.get('Author', '')
+            published_date = book.get('Publishing Date', 'Unknown')
+            book_format = book.get('format', '') # Not in current CSV, but for completeness
+
+            # Check if book exists
+            row = conn.execute(
+                "SELECT id FROM books WHERE title = ? AND author = ?", 
+                (title, author)
+            ).fetchone()
+
+            if row:
+                # Update existing record (keep status and notes)
+                conn.execute(
+                    "UPDATE books SET published_date = ?, format = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
+                    (published_date, book_format, row['id'])
+                )
+                updated += 1
+            else:
+                # Insert new record
+                conn.execute(
+                    "INSERT INTO books (title, author, status, format, published_date, notes) VALUES (?, ?, 'want', ?, ?, '')",
+                    (title, author, book_format, published_date)
+                )
+                inserted += 1
         
-        data = [
-            (
-                row.get('Title', 'Unknown'), 
-                row.get('Author', 'Unknown'), 
-                'want', 
-                '', 
-                row.get('Publishing Date', 'Unknown'),
-                '',
-                now, 
-                now
-            )
-            for row in books
-        ]
-        
-        conn.executemany(
-            """
-            INSERT INTO books (title, author, status, format, published_date, notes, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            data,
-        )
         conn.commit()
+        print(f"Import complete: {inserted} books inserted, {updated} books updated.")
+    except Exception as e:
+        print(f"An error occurred: {e}")
     finally:
         conn.close()
-    return len(books)
-
-def main():
-    csv_path = Path("bookshelf/amazon_reading_list.csv")
-    try:
-        count = import_from_csv(csv_path)
-        print(f"Successfully cleared database and imported {count} books from {csv_path.name}")
-    except Exception as e:
-        print(f"Error importing books: {e}")
 
 if __name__ == "__main__":
     main()
