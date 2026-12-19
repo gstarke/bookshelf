@@ -11,7 +11,7 @@ sys.stdout.reconfigure(encoding='utf-8')
 
 CSV_PATH = "bookshelf/amazon_reading_list.csv"
 BACKUP_PATH = "bookshelf/amazon_reading_list_backup.csv"
-API_KEY = "AIzaSyCvy9gNijsSRP5EAbEpUlDPgKSPgKP7lIg"
+API_KEY = os.environ.get("GOOGLE_BOOKS_API_KEY")
 ENDPOINT = "https://www.googleapis.com/books/v1/volumes"
 
 def normalize_date(date_str):
@@ -29,7 +29,9 @@ def normalize_date(date_str):
 def get_publish_date(title, author):
     # Use + to separate query terms and avoid any literal spaces in the URL
     query = f"intitle:{urllib.parse.quote(title)}+inauthor:{urllib.parse.quote(author)}"
-    url = f"{ENDPOINT}?key={API_KEY}&q={query}&printType=books&maxResults=1"
+    url = f"{ENDPOINT}?q={query}&printType=books&maxResults=1"
+    if API_KEY:
+        url += f"&key={urllib.parse.quote(API_KEY)}"
     try:
         with urllib.request.urlopen(url) as response:
             data = json.loads(response.read().decode('utf-8'))
