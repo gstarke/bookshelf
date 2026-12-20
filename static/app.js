@@ -209,6 +209,14 @@ function openEditor(article, book) {
       <label>Title <input name="title" required maxlength="300"></label>
       <label>Author <input name="author" required maxlength="200"></label>
       <label>Published <input type="date" name="published_date" required></label>
+      <div class="progress-inputs">
+        <label>Progress</label>
+        <input name="progress_value" type="number" min="0">
+        <select name="progress_type">
+          <option value="percent">%</option>
+          <option value="page">Page</option>
+        </select>
+      </div>
     </div>
     <label>Notes <textarea class="notes" name="notes" maxlength="5000"></textarea></label>
     <div class="row-buttons">
@@ -219,6 +227,7 @@ function openEditor(article, book) {
   editor.elements.title.value = book.title;
   editor.elements.author.value = book.author;
   editor.elements.published_date.value = book.published_date;
+  editor.elements.progress.value = book.progress;
   editor.elements.notes.value = book.notes;
   editor.querySelector(".cancel").addEventListener("click", () => editor.remove());
   editor.addEventListener("submit", async (event) => {
@@ -230,6 +239,8 @@ function openEditor(article, book) {
           title: editor.elements.title.value,
           author: editor.elements.author.value,
           published_date: editor.elements.published_date.value,
+          progress_value: editor.elements.progress_value.value,
+          progress_type: editor.elements.progress_type.value,
           notes: editor.elements.notes.value,
         }),
       });
@@ -250,6 +261,8 @@ form.addEventListener("submit", async (event) => {
     title: form.elements.title.value,
     author: form.elements.author.value,
     published_date: form.elements.published_date.value,
+    progress_value: form.elements.progress_value.value,
+    progress_type: form.elements.progress_type.value,
     status: form.elements.status.value,
     notes: form.elements.notes.value,
   };

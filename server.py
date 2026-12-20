@@ -40,6 +40,8 @@ def connect():
                 CHECK (status IN ('want', 'reading', 'finished')),
             format TEXT NOT NULL DEFAULT '',
             published_date TEXT NOT NULL,
+            progress_value INTEGER NOT NULL DEFAULT 0,
+            progress_type TEXT NOT NULL DEFAULT 'percent' CHECK (progress_type IN ('percent', 'page')),
             notes TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
             updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
@@ -51,6 +53,10 @@ def connect():
         conn.execute("ALTER TABLE books ADD COLUMN format TEXT NOT NULL DEFAULT ''")
     if "published_date" not in columns:
         conn.execute("ALTER TABLE books ADD COLUMN published_date TEXT NOT NULL DEFAULT 'Unknown'")
+    if "progress_value" not in columns:
+        conn.execute("ALTER TABLE books ADD COLUMN progress_value INTEGER NOT NULL DEFAULT 0")
+    if "progress_type" not in columns:
+        conn.execute("ALTER TABLE books ADD COLUMN progress_type TEXT NOT NULL DEFAULT 'percent' CHECK (progress_type IN ('percent', 'page'))")
     conn.commit()
     return conn
 
@@ -63,6 +69,8 @@ def book_from_row(row):
         "status": row["status"],
         "format": row["format"],
         "published_date": row["published_date"],
+        "progress_value": row["progress_value"],
+        "progress_type": row["progress_type"],
         "notes": row["notes"],
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
@@ -121,10 +129,10 @@ class Handler(BaseHTTPRequestHandler):
         with connect() as conn:
             cur = conn.execute(
                 """
-                INSERT INTO books (title, author, status, format, published_date, notes)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO books (title, author, status, format, published_date, progress_value, progress_type, notes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (title, author, status, book_format, published_date, notes),
+                (title, author, status, book_format, published_date, int(payload.get("progress_value", 0)), payload.get("progress_type", "percent"), notes),
             )
             row = conn.execute(
                 "SELECT * FROM books WHERE id = ?", (cur.lastrowid,)
@@ -166,6 +174,15 @@ class Handler(BaseHTTPRequestHandler):
             if "published_date" in payload:
                 fields.append("published_date = ?")
                 values.append(clean_text(payload.get("published_date"), 100))
+            if "progress_value" in payload:
+                fields.append("progress_value = ?")
+                values.append(int(payload.get("progress_value", 0)))
+            if "progress_type" in payload:
+                p_type = payload.get("progress_type")
+                if p_type not in ("percent", "page"):
+                    raise ValueError("invalid progress type")
+                fields.append("progress_type = ?")
+                values.append(p_type)
             if "status" in payload:
                 status = payload.get("status")
                 if status not in STATUSES:
@@ -176,7 +193,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error_json(400, str(exc))
             return
 
-        unknown = set(payload) - {"title", "author", "notes", "status", "format", "published_date"}
+        unknown = set(payload) - {"title", "author", "notes", "status", "format", "published_date", "progress_value", "progress_type"}
         if unknown or not fields:
             self.send_error_json(400, "nothing to update")
             return
