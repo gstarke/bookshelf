@@ -7,6 +7,7 @@ import urllib.request
 import urllib.parse
 import json
 import sys
+import ssl
 from datetime import datetime
 
 # Add parent directory to path for server import
@@ -49,7 +50,9 @@ def get_publish_date(title, author):
     if api_key:
         url += f"&key={urllib.parse.quote(api_key)}"
     try:
-        with urllib.request.urlopen(url) as response:
+        # Create an unverified context to bypass SSL certificate verification errors
+        context = ssl._create_unverified_context()
+        with urllib.request.urlopen(url, context=context) as response:
             data = json.loads(response.read().decode('utf-8'))
             if "items" in data and data["items"]:
                 published_date = data["items"][0].get("volumeInfo", {}).get("publishedDate")
