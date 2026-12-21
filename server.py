@@ -35,6 +35,7 @@ def connect():
         """
         CREATE TABLE IF NOT EXISTS books (
             id INTEGER PRIMARY KEY,
+            reader_id INTEGER REFERENCES readers(id),
             title TEXT NOT NULL,
             author TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'want'
@@ -49,6 +50,15 @@ def connect():
         )
         """
     )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS readers (
+            id INTEGER PRIMARY KEY,
+            email TEXT NOT NULL UNIQUE,
+            date_added TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        )
+        """
+    )
     columns = {row[1] for row in conn.execute("PRAGMA table_info(books)")}
     if "format" not in columns:
         conn.execute("ALTER TABLE books ADD COLUMN format TEXT NOT NULL DEFAULT ''")
@@ -58,6 +68,8 @@ def connect():
         conn.execute("ALTER TABLE books ADD COLUMN progress_value INTEGER NOT NULL DEFAULT 0")
     if "progress_type" not in columns:
         conn.execute("ALTER TABLE books ADD COLUMN progress_type TEXT NOT NULL DEFAULT 'percent' CHECK (progress_type IN ('percent', 'page'))")
+    if "reader_id" not in columns:
+        conn.execute("ALTER TABLE books ADD COLUMN reader_id INTEGER REFERENCES readers(id)")
     conn.commit()
     return conn
 
@@ -65,6 +77,7 @@ def connect():
 def book_from_row(row):
     return {
         "id": row["id"],
+        "reader_id": row["reader_id"],
         "title": row["title"],
         "author": row["author"],
         "status": row["status"],
@@ -112,6 +125,7 @@ class Handler(BaseHTTPRequestHandler):
             notes = clean_text(payload.get("notes", ""), 5000)
             book_format = clean_text(payload.get("format", ""), 80)
             status = payload.get("status", "want")
+            reader_id = payload.get("reader_id")
             if not title:
                 raise ValueError("title is required")
             if not author:
@@ -130,10 +144,10 @@ class Handler(BaseHTTPRequestHandler):
         with connect() as conn:
             cur = conn.execute(
                 """
-                INSERT INTO books (title, author, status, format, published_date, progress_value, progress_type, notes)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO books (reader_id, title, author, status, format, published_date, progress_value, progress_type, notes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (title, author, status, book_format, published_date, int(payload.get("progress_value", 0)), payload.get("progress_type", "percent"), notes),
+                (reader_id, title, author, status, book_format, published_date, int(payload.get("progress_value", 0)), payload.get("progress_type", "percent"), notes),
             )
             row = conn.execute(
                 "SELECT * FROM books WHERE id = ?", (cur.lastrowid,)
@@ -175,6 +189,9 @@ class Handler(BaseHTTPRequestHandler):
             if "published_date" in payload:
                 fields.append("published_date = ?")
                 values.append(clean_text(payload.get("published_date"), 100))
+            if "reader_id" in payload:
+                fields.append("reader_id = ?")
+                values.append(payload.get("reader_id"))
             if "progress_value" in payload:
                 fields.append("progress_value = ?")
                 values.append(int(payload.get("progress_value", 0)))
@@ -194,7 +211,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error_json(400, str(exc))
             return
 
-        unknown = set(payload) - {"title", "author", "notes", "status", "format", "published_date", "progress_value", "progress_type"}
+        unknown = set(payload) - {"title", "author", "notes", "status", "format", "published_date", "progress_value", "progress_type", "reader_id"}
         if unknown or not fields:
             self.send_error_json(400, "nothing to update")
             return
