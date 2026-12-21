@@ -154,14 +154,14 @@ def auth_callback():
     )
     flow._state = state
     verifier = session.get("code_verifier")
-    flow.fetch_token(authorization_response=request.url, code_verifier=verifier)
+    token = flow.fetch_token(authorization_response=request.url, code_verifier=verifier)
     
     from google.oauth2 import id_token as google_id_token
     from google.auth.transport import requests as google_requests
     
     try:
         id_info = google_id_token.verify_oauth2_token(
-            flow.credential_token.get("id_token"),
+            token.get("id_token"),
             google_requests.Request(),
             GOOGLE_CLIENT_ID
         )
