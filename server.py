@@ -24,7 +24,7 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "super-secret-key-change-me")
 app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",
-    SESSION_COOKIE_SECURE=True,
+    SESSION_COOKIE_SECURE=False,
 )
 
 STATUSES = ("want", "reading", "finished")
@@ -137,6 +137,8 @@ def login():
         redirect_uri=GOOGLE_REDIRECT_URI
     )
     auth_url, state = flow.authorization_url(prompt="consent")
+    print(f"DEBUG: Generated state: {state}")
+    print(f"DEBUG: Generated verifier: {flow.code_verifier}")
     session["oauth_state"] = state
     session["code_verifier"] = flow.code_verifier
     return redirect(auth_url)
@@ -153,7 +155,10 @@ def auth_callback():
         redirect_uri=GOOGLE_REDIRECT_URI
     )
     flow._state = state
-    flow._code_verifier = session.get("code_verifier")
+    verifier = session.get("code_verifier")
+    print(f"DEBUG: Retrieved state: {state}")
+    print(f"DEBUG: Retrieved verifier: {verifier}")
+    flow._code_verifier = verifier
     flow.fetch_token(authorization_response=request.url)
     
     from google.oauth2 import id_token as google_id_token
