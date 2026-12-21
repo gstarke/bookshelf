@@ -2,28 +2,25 @@
 """Local reading list. Run: python3 server.py"""
 
 import os
-import json
 import sqlite3
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from flask import Flask, request, redirect, session, jsonify, send_from_directory, abort
+from google_auth_oauthlib.flow import Flow
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 DATA = ROOT / "data"
 DB_PATH = DATA / "books.db"
-HOST = os.environ.get("HOST", "127.0.0.1")
-PORT = int(os.environ.get("PORT", 8765))
+
+# Configuration from environment variables
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID")
+GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET")
+GOOGLE_REDIRECT_URI = "http://127.0.0.1:8765/auth/callback"
+
+app = Flask(__name__)
+app.secret_key = os.environ.get("FLASK_SECRET_KEY", "super-secret-key-change-me")
+
 STATUSES = ("want", "reading", "finished")
-MAX_BODY = 1_000_000
-
-MIME = {
-    ".html": "text/html; charset=utf-8",
-    ".css": "text/css; charset=utf-8",
-    ".js": "text/javascript; charset=utf-8",
-    ".svg": "image/svg+xml",
-}
-
 
 def connect():
     DATA.mkdir(exist_ok=True)
@@ -31,6 +28,15 @@ def connect():
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS readers (
+            id INTEGER PRIMARY KEY,
+            email TEXT NOT NULL UNIQUE,
+            date_added TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        )
+        """
+    )
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS books (
@@ -50,15 +56,6 @@ def connect():
         )
         """
     )
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS readers (
-            id INTEGER PRIMARY KEY,
-            email TEXT NOT NULL UNIQUE,
-            date_added TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-        )
-        """
-    )
     columns = {row[1] for row in conn.execute("PRAGMA table_info(books)")}
     if "format" not in columns:
         conn.execute("ALTER TABLE books ADD COLUMN format TEXT NOT NULL DEFAULT ''")
@@ -72,7 +69,6 @@ def connect():
         conn.execute("ALTER TABLE books ADD COLUMN reader_id INTEGER REFERENCES readers(id)")
     conn.commit()
     return conn
-
 
 def book_from_row(row):
     return {
@@ -90,7 +86,6 @@ def book_from_row(row):
         "updated_at": row["updated_at"],
     }
 
-
 def clean_text(value, limit):
     if value is None:
         return ""
@@ -101,219 +96,210 @@ def clean_text(value, limit):
         raise ValueError("text is too long")
     return text
 
+def login_required(f):
+    from functools import wraps
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if "user_email" not in session:
+            return jsonify({"error": "Authentication required"}), 401
+        return f(*args, **kwargs)
+    return decorated_function
 
-class Handler(BaseHTTPRequestHandler):
-    def log_message(self, fmt, *args):
-        print("%s %s" % (self.address_string(), fmt % args))
+def get_reader_id():
+    email = session.get("user_email")
+    with connect() as conn:
+        row = conn.execute("SELECT id FROM readers WHERE email = ?", (email,)).fetchone()
+        return row["id"] if row else None
 
-    def do_GET(self):
-        path = urlparse(self.path).path
-        if path == "/api/books":
-            self.list_books()
-            return
-        self.serve_static(path)
+@app.route("/")
+def index():
+    return send_from_directory(STATIC, "index.html")
 
-    def do_POST(self):
-        if urlparse(self.path).path != "/api/books":
-            self.send_error_json(404, "Not found")
-            return
-        try:
-            payload = self.read_json()
+@app.route("/<path:path>")
+def serve_static(path):
+    return send_from_directory(STATIC, path)
+
+@app.route("/login")
+def login():
+    if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET:
+        return "Google Client ID and Secret are not configured", 500
+    
+    flow = Flow.from_client_config(
+        {"web": {"client_id": GOOGLE_CLIENT_ID, "client_secret": GOOGLE_CLIENT_SECRET, "auth_uri": "https://accounts.google.com/o/oauth2/auth", "token_uri": "https://oauth2.googleapis.com/token"}},
+        scopes=["openid", "https://www.googleapis.com/auth/userinfo.email"],
+        redirect_uri=GOOGLE_REDIRECT_URI
+    )
+    auth_url, state = flow.authorization_url(prompt="consent")
+    session["oauth_state"] = state
+    return redirect(auth_url)
+
+@app.route("/auth/callback")
+def auth_callback():
+    state = session.get("oauth_state")
+    if not state:
+        return "Missing state", 400
+    
+    flow = Flow.from_client_config(
+        {"web": {"client_id": GOOGLE_CLIENT_ID, "client_secret": GOOGLE_CLIENT_SECRET, "auth_uri": "https://accounts.google.com/o/oauth2/auth", "token_uri": "https://oauth2.googleapis.com/token"}},
+        scopes=["openid", "https://www.googleapis.com/auth/userinfo.email"],
+        redirect_uri=GOOGLE_REDIRECT_URI
+    )
+    flow.fetch_token(authorization_response=request.url)
+    
+    from google.oauth2 import id_token as google_id_token
+    from google.auth.transport import requests as google_requests
+    
+    try:
+        id_info = google_id_token.verify_oauth2_token(
+            flow.credential_token.get("id_token"),
+            google_requests.Request(),
+            GOOGLE_CLIENT_ID
+        )
+        email = id_info.get("email")
+    except Exception as e:
+        return f"Token verification failed: {str(e)}", 400
+
+    if not email:
+        return "Email not found in user info", 400
+
+    with connect() as conn:
+        row = conn.execute("SELECT id FROM readers WHERE email = ?", (email,)).fetchone()
+        if not row:
+            conn.execute("INSERT INTO readers (email) VALUES (?)", (email,))
+            conn.commit()
+    
+    session["user_email"] = email
+    return redirect("/")
+
+@app.route("/logout")
+def logout():
+    session.pop("user_email", None)
+    return redirect("/")
+
+@app.route("/api/books", methods=["GET"])
+@login_required
+def list_books():
+    reader_id = get_reader_id()
+    if not reader_id:
+        return jsonify({"error": "User not found"}), 404
+    with connect() as conn:
+        rows = conn.execute("SELECT * FROM books WHERE reader_id = ? ORDER BY created_at DESC, id DESC", (reader_id,)).fetchall()
+    return jsonify([book_from_row(row) for row in rows])
+
+@app.route("/api/books", methods=["POST"])
+@login_required
+def create_book():
+    reader_id = get_reader_id()
+    if not reader_id:
+        return jsonify({"error": "User not found"}), 404
+        
+    payload = request.json or {}
+    try:
+        title = clean_text(payload.get("title"), 300)
+        author = clean_text(payload.get("author"), 200)
+        published_date = clean_text(payload.get("published_date"), 100)
+        notes = clean_text(payload.get("notes", ""), 5000)
+        book_format = clean_text(payload.get("format", ""), 80)
+        status = payload.get("status", "want")
+        if not title:
+            raise ValueError("title is required")
+        if not author:
+            raise ValueError("author is required")
+        if not published_date:
+            raise ValueError("published_date is required")
+        if status not in STATUSES:
+            raise ValueError("invalid status")
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    with connect() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO books (reader_id, title, author, status, format, published_date, progress_value, progress_type, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (reader_id, title, author, status, book_format, published_date, int(payload.get("progress_value", 0)), payload.get("progress_type", "percent"), notes),
+        )
+        row = conn.execute("SELECT * FROM books WHERE id = ?", (cur.lastrowid,)).fetchone()
+    return jsonify(book_from_row(row)), 201
+
+@app.route("/api/books/<int:book_id>", methods=["PATCH"])
+@login_required
+def update_book(book_id):
+    reader_id = get_reader_id()
+    if not reader_id:
+        return jsonify({"error": "User not found"}), 404
+        
+    payload = request.json or {}
+    if not payload:
+        return jsonify({"error": "nothing to update"}), 400
+
+    fields = []
+    values = []
+    try:
+        if "title" in payload:
             title = clean_text(payload.get("title"), 300)
-            author = clean_text(payload.get("author"), 200)
-            published_date = clean_text(payload.get("published_date"), 100)
-            notes = clean_text(payload.get("notes", ""), 5000)
-            book_format = clean_text(payload.get("format", ""), 80)
-            status = payload.get("status", "want")
-            reader_id = payload.get("reader_id")
             if not title:
                 raise ValueError("title is required")
-            if not author:
-                raise ValueError("author is required")
-            if not published_date:
-                raise ValueError("published_date is required")
+            fields.append("title = ?")
+            values.append(title)
+        if "author" in payload:
+            fields.append("author = ?")
+            values.append(clean_text(payload.get("author"), 200))
+        if "notes" in payload:
+            fields.append("notes = ?")
+            values.append(clean_text(payload.get("notes"), 5000))
+        if "format" in payload:
+            fields.append("format = ?")
+            values.append(clean_text(payload.get("format"), 80))
+        if "published_date" in payload:
+            fields.append("published_date = ?")
+            values.append(clean_text(payload.get("published_date"), 100))
+        if "progress_value" in payload:
+            fields.append("progress_value = ?")
+            values.append(int(payload.get("progress_value", 0)))
+        if "progress_type" in payload:
+            p_type = payload.get("progress_type")
+            if p_type not in ("percent", "page"):
+                raise ValueError("invalid progress type")
+            fields.append("progress_type = ?")
+            values.append(p_type)
+        if "status" in payload:
+            status = payload.get("status")
             if status not in STATUSES:
                 raise ValueError("invalid status")
-        except ValueError as exc:
-            self.send_error_json(400, str(exc))
-            return
-        except json.JSONDecodeError:
-            self.send_error_json(400, "invalid JSON")
-            return
+            fields.append("status = ?")
+            values.append(status)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
 
-        with connect() as conn:
-            cur = conn.execute(
-                """
-                INSERT INTO books (reader_id, title, author, status, format, published_date, progress_value, progress_type, notes)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (reader_id, title, author, status, book_format, published_date, int(payload.get("progress_value", 0)), payload.get("progress_type", "percent"), notes),
-            )
-            row = conn.execute(
-                "SELECT * FROM books WHERE id = ?", (cur.lastrowid,)
-            ).fetchone()
-        self.send_json(201, book_from_row(row))
+    unknown = set(payload) - {"title", "author", "notes", "status", "format", "published_date", "progress_value", "progress_type"}
+    if unknown or not fields:
+        return jsonify({"error": "nothing to update"}), 400
 
-    def do_PATCH(self):
-        book_id = self.book_id()
-        if book_id is None:
-            self.send_error_json(404, "Not found")
-            return
-        try:
-            payload = self.read_json()
-        except json.JSONDecodeError:
-            self.send_error_json(400, "invalid JSON")
-            return
-        if not isinstance(payload, dict) or not payload:
-            self.send_error_json(400, "nothing to update")
-            return
-
-        fields = []
-        values = []
-        try:
-            if "title" in payload:
-                title = clean_text(payload.get("title"), 300)
-                if not title:
-                    raise ValueError("title is required")
-                fields.append("title = ?")
-                values.append(title)
-            if "author" in payload:
-                fields.append("author = ?")
-                values.append(clean_text(payload.get("author"), 200))
-            if "notes" in payload:
-                fields.append("notes = ?")
-                values.append(clean_text(payload.get("notes"), 5000))
-            if "format" in payload:
-                fields.append("format = ?")
-                values.append(clean_text(payload.get("format"), 80))
-            if "published_date" in payload:
-                fields.append("published_date = ?")
-                values.append(clean_text(payload.get("published_date"), 100))
-            if "reader_id" in payload:
-                fields.append("reader_id = ?")
-                values.append(payload.get("reader_id"))
-            if "progress_value" in payload:
-                fields.append("progress_value = ?")
-                values.append(int(payload.get("progress_value", 0)))
-            if "progress_type" in payload:
-                p_type = payload.get("progress_type")
-                if p_type not in ("percent", "page"):
-                    raise ValueError("invalid progress type")
-                fields.append("progress_type = ?")
-                values.append(p_type)
-            if "status" in payload:
-                status = payload.get("status")
-                if status not in STATUSES:
-                    raise ValueError("invalid status")
-                fields.append("status = ?")
-                values.append(status)
-        except ValueError as exc:
-            self.send_error_json(400, str(exc))
-            return
-
-        unknown = set(payload) - {"title", "author", "notes", "status", "format", "published_date", "progress_value", "progress_type", "reader_id"}
-        if unknown or not fields:
-            self.send_error_json(400, "nothing to update")
-            return
-
-        fields.append("updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
-        values.append(book_id)
-        with connect() as conn:
-            cur = conn.execute(
-                f"UPDATE books SET {', '.join(fields)} WHERE id = ?",
-                values,
-            )
-            if cur.rowcount == 0:
-                self.send_error_json(404, "Book not found")
-                return
-            row = conn.execute(
-                "SELECT * FROM books WHERE id = ?", (book_id,)
-            ).fetchone()
-        self.send_json(200, book_from_row(row))
-
-    def do_DELETE(self):
-        book_id = self.book_id()
-        if book_id is None:
-            self.send_error_json(404, "Not found")
-            return
-        with connect() as conn:
-            cur = conn.execute("DELETE FROM books WHERE id = ?", (book_id,))
+    fields.append("updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
+    values.append(book_id)
+    # Ensure the user owns the book they are updating
+    with connect() as conn:
+        cur = conn.execute(f"UPDATE books SET {', '.join(fields)} WHERE id = ? AND reader_id = ?", values + [reader_id])
         if cur.rowcount == 0:
-            self.send_error_json(404, "Book not found")
-            return
-        self.send_json(200, {"ok": True})
+            return jsonify({"error": "Book not found or access denied"}), 404
+        row = conn.execute("SELECT * FROM books WHERE id = ?", (book_id,)).fetchone()
+    return jsonify(book_from_row(row))
 
-    def book_id(self):
-        parts = [part for part in urlparse(self.path).path.split("/") if part]
-        if len(parts) != 3 or parts[0] != "api" or parts[1] != "books":
-            return None
-        if not parts[2].isdigit():
-            return None
-        return int(parts[2])
-
-    def list_books(self):
-        with connect() as conn:
-            rows = conn.execute(
-                "SELECT * FROM books ORDER BY created_at DESC, id DESC"
-            ).fetchall()
-        self.send_json(200, [book_from_row(row) for row in rows])
-
-    def read_json(self):
-        length = int(self.headers.get("Content-Length", "0") or "0")
-        if length < 0 or length > MAX_BODY:
-            raise ValueError("body is too large")
-        raw = self.rfile.read(length) if length else b""
-        if not raw:
-            return {}
-        data = json.loads(raw.decode("utf-8"))
-        if not isinstance(data, dict):
-            raise ValueError("expected an object")
-        return data
-
-    def serve_static(self, path):
-        rel = path.lstrip("/") or "index.html"
-        if rel.endswith("/"):
-            rel += "index.html"
-        candidate = (STATIC / rel).resolve()
-        static_root = STATIC.resolve()
-        if static_root not in candidate.parents and candidate != static_root:
-            self.send_error_json(404, "Not found")
-            return
-        if not candidate.is_file():
-            self.send_error_json(404, "Not found")
-            return
-        body = candidate.read_bytes()
-        self.send_response(200)
-        self.send_header("Content-Type", MIME.get(candidate.suffix, "application/octet-stream"))
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
-        self.end_headers()
-        self.wfile.write(body)
-
-    def send_json(self, code, payload):
-        body = json.dumps(payload).encode("utf-8")
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
-
-    def send_error_json(self, code, message):
-        self.send_json(code, {"error": message})
-
-
-def main():
-    connect().close()
-    server = ThreadingHTTPServer((HOST, PORT), Handler)
-    print(f"Bookshelf is running at http://{HOST}:{PORT}")
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print("\nStopped.")
-    finally:
-        server.server_close()
-
+@app.route("/api/books/<int:book_id>", methods=["DELETE"])
+@login_required
+def delete_book(book_id):
+    reader_id = get_reader_id()
+    if not reader_id:
+        return jsonify({"error": "User not found"}), 404
+        
+    with connect() as conn:
+        cur = conn.execute("DELETE FROM books WHERE id = ? AND reader_id = ?", (book_id, reader_id))
+    if cur.rowcount == 0:
+        return jsonify({"error": "Book not found or access denied"}), 404
+    return jsonify({"ok": True})
 
 if __name__ == "__main__":
-    main()
+    connect().close()
+    app.run(host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", 8765)), debug=True)
