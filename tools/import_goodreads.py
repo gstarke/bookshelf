@@ -2,62 +2,20 @@
 """Script to import Goodreads library export CSV into the books database."""
 
 import csv
-import sqlite3
 import os
 import urllib.request
 import urllib.parse
 import json
+import sys
 from datetime import datetime
 
-# Default paths
-DB_PATH = 'data/books.db'
-CSV_PATH = 'exports/goodreads_library_export.csv'
+# Add parent directory to path for server import
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+from server import connect, DB_PATH
 
-def init_db():
-    """Initialize the database schema and ensure the reader exists."""
-    if not os.path.exists('data'):
-        os.makedirs('data')
-        
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    
-    # Create readers table
-    cursor.execute(
-        """
-        CREATE TABLE IF NOT EXISTS readers (
-            id INTEGER PRIMARY KEY,
-            email TEXT NOT NULL UNIQUE,
-            date_added TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-        )
-        """
-    )
-    # Create books table
-    cursor.execute(
-        """
-        CREATE TABLE IF NOT EXISTS books (
-            id INTEGER PRIMARY KEY,
-            reader_id INTEGER REFERENCES readers(id),
-            title TEXT NOT NULL,
-            author TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'want'
-                CHECK (status IN ('want', 'reading', 'finished')),
-            format TEXT NOT NULL DEFAULT '',
-            published_date TEXT NOT NULL,
-            progress_value INTEGER NOT NULL DEFAULT 0,
-            progress_type TEXT NOT NULL DEFAULT 'percent' CHECK (progress_type IN ('percent', 'page')),
-            notes TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-            updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-        )
-        """
-    )
-    
-    # Ensure reader 1 exists for the import
-    cursor.execute("INSERT OR IGNORE INTO readers (id, email) VALUES (1, 'user@example.com')")
-    
-    conn.commit()
-    conn.close()
-    print("Database initialized.")
+CSV_PATH = "../exports/goodreads_library_export.csv"
+
+# Note: init_db is no longer needed as server.connect() handles schema creation.
 
 def date_to_iso(date_str):
     """Convert Goodreads date format (YYYY/MM/DD) to ISO format."""
@@ -101,13 +59,13 @@ def get_publish_date(title, author):
         print(f"Error fetching {title}: {e}")
     return None
 
-def import_books(csv_path=CSV_PATH, db_path=DB_PATH):
+def import_books(csv_path=CSV_PATH):
     """Import books from Goodreads CSV to the SQLite database."""
     if not os.path.exists(csv_path):
         print(f"Error: CSV file not found at {csv_path}")
         return 0
 
-    conn = sqlite3.connect(db_path)
+    conn = connect()
     cursor = conn.cursor()
 
     status_map = {
@@ -180,6 +138,5 @@ def import_books(csv_path=CSV_PATH, db_path=DB_PATH):
     return books_imported
 
 if __name__ == "__main__":
-    init_db()
     count = import_books()
     print(f"Successfully imported {count} books into {DB_PATH}")
