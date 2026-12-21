@@ -138,6 +138,7 @@ def login():
     )
     auth_url, state = flow.authorization_url(prompt="consent")
     session["oauth_state"] = state
+    session["code_verifier"] = flow.code_verifier
     return redirect(auth_url)
 
 @app.route("/auth/callback")
@@ -152,6 +153,7 @@ def auth_callback():
         redirect_uri=GOOGLE_REDIRECT_URI
     )
     flow._state = state
+    flow._code_verifier = session.get("code_verifier")
     flow.fetch_token(authorization_response=request.url)
     
     from google.oauth2 import id_token as google_id_token
