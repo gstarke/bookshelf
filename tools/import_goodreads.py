@@ -8,6 +8,8 @@ import urllib.parse
 import json
 import sys
 import ssl
+import time
+import argparse
 from datetime import datetime
 
 # Add parent directory to path for server import
@@ -62,8 +64,8 @@ def get_publish_date(title, author):
         print(f"Error fetching {title}: {e}")
     return None
 
-def import_books(csv_path=CSV_PATH):
-    """Import books from Goodreads CSV to the SQLite database."""
+def import_books(csv_path=CSV_PATH, limit=75, sleep_time=60):
+    """Import books from Goodreads CSV to the SQLite database with API rate limiting."""
     if not os.path.exists(csv_path):
         print(f"Error: CSV file not found at {csv_path}")
         return 0
@@ -78,6 +80,7 @@ def import_books(csv_path=CSV_PATH):
     }
 
     books_imported = 0
+    api_calls_made = 0
 
     with open(csv_path, mode='r', encoding='utf-8') as f:
         reader = csv.DictReader(f)
@@ -90,8 +93,15 @@ def import_books(csv_path=CSV_PATH):
             status = status_map.get(row.get('Exclusive Shelf', '').strip(), 'want')
             fmt = row.get('Binding', '').strip()
             
+            # API Rate Limiting
+            if api_calls_made > 0 and api_calls_made % limit == 0:
+                print(f"\nRate limit reached ({limit} calls). Sleeping for {sleep_time} seconds...")
+                time.sleep(sleep_time)
+
             print(f"Looking up date for: {title} by {author}...", end=" ")
             pub_date = get_publish_date(title, author)
+            api_calls_made += 1
+            
             if pub_date:
                 print(f"Found: {pub_date}")
             else:
@@ -141,5 +151,11 @@ def import_books(csv_path=CSV_PATH):
     return books_imported
 
 if __name__ == "__main__":
-    count = import_books()
+    parser = argparse.ArgumentParser(description="Import Goodreads library with API rate limiting.")
+    parser.add_argument("--limit", type=int, default=75, help="Number of API calls before sleeping (default: 75)")
+    parser.add_argument("--sleep", type=int, default=60, help="Seconds to sleep when limit is reached (default: 60)")
+    parser.add_argument("--csv", type=str, default=CSV_PATH, help="Path to the Goodreads CSV file")
+    args = parser.parse_args()
+
+    count = import_books(csv_path=args.csv, limit=args.limit, sleep_time=args.sleep)
     print(f"Successfully imported {count} books into {DB_PATH}")
