@@ -9,8 +9,8 @@ import sys
 # Set output encoding to UTF-8 to avoid UnicodeEncodeError in console
 sys.stdout.reconfigure(encoding='utf-8')
 
-CSV_PATH = "bookshelf/amazon_reading_list.csv"
-BACKUP_PATH = "bookshelf/amazon_reading_list_backup.csv"
+CSV_PATH = "../exports/amazon_reading_list.csv"
+BACKUP_PATH = "../exports/amazon_reading_list_backup.csv"
 API_KEY = os.environ.get("GOOGLE_BOOKS_API_KEY")
 ENDPOINT = "https://www.googleapis.com/books/v1/volumes"
 

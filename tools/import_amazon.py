@@ -3,9 +3,13 @@
 
 import csv
 import os
+import sys
+
+# Add parent directory to path for server import
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from server import connect, DB_PATH
 
-CSV_PATH = "bookshelf/amazon_reading_list.csv"
+CSV_PATH = "../exports/amazon_reading_list.csv"
 
 def main():
     if not os.path.exists(CSV_PATH):
