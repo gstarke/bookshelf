@@ -13,15 +13,18 @@ DATA = ROOT / "data"
 DB_PATH = DATA / "books.db"
 
 # Configuration from environment variables
+PROTOCOL = "https"
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID")
 GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET")
-GOOGLE_REDIRECT_URI = "http://127.0.0.1:8765/auth/callback"
+HOST = os.environ.get("HOST", "127.0.0.1")
+PORT = int(os.environ.get("PORT", 8765))
+GOOGLE_REDIRECT_URI = f"{PROTOCOL}://{HOST}:{PORT}/auth/callback"
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "super-secret-key-change-me")
 app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",
-    SESSION_COOKIE_SECURE=False,
+    SESSION_COOKIE_SECURE=True,
 )
 
 STATUSES = ("want", "reading", "finished")
@@ -307,4 +310,12 @@ def delete_book(book_id):
 
 if __name__ == "__main__":
     connect().close()
-    app.run(host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", 8765)), debug=True)
+    cert_file = os.environ.get("SSL_CERT_FILE")
+    key_file = os.environ.get("SSL_KEY_FILE")
+    ssl_context = (cert_file, key_file) if cert_file and key_file else "adhoc"
+    app.run(
+        host=HOST,
+        port=PORT,
+        debug=True,
+        ssl_context=ssl_context
+    )
