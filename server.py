@@ -19,6 +19,10 @@ GOOGLE_REDIRECT_URI = "http://127.0.0.1:8765/auth/callback"
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "super-secret-key-change-me")
+app.config.update(
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=False,
+)
 
 STATUSES = ("want", "reading", "finished")
 
@@ -144,6 +148,7 @@ def auth_callback():
         scopes=["openid", "https://www.googleapis.com/auth/userinfo.email"],
         redirect_uri=GOOGLE_REDIRECT_URI
     )
+    flow._state = state
     flow.fetch_token(authorization_response=request.url)
     
     from google.oauth2 import id_token as google_id_token
