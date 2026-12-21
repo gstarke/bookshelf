@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Local reading list. Run: python3 server.py"""
 
+import os
 import json
 import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,8 +12,8 @@ ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 DATA = ROOT / "data"
 DB_PATH = DATA / "books.db"
-HOST = "127.0.0.1"
-PORT = 8765
+HOST = os.environ.get("HOST", "127.0.0.1")
+PORT = int(os.environ.get("PORT", 8765))
 STATUSES = ("want", "reading", "finished")
 MAX_BODY = 1_000_000
 
