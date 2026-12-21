@@ -89,7 +89,14 @@ function bookCard(book) {
     </div>
   `;
   article.querySelector("h3").textContent = book.title;
-  const byline = [book.author || "Author unknown", book.published_date, book.format].filter(Boolean).join(" · ");
+  const bylineParts = [book.author || "Author unknown", book.published_date, book.format];
+  if (book.status === "reading" && (book.progress_value !== undefined && book.progress_value !== null)) {
+    const progressText = book.progress_type === "percent" 
+      ? `${book.progress_value}%` 
+      : `Page ${book.progress_value}`;
+    bylineParts.push(progressText);
+  }
+  const byline = bylineParts.filter(Boolean).join(" · ");
   article.querySelector(".author").textContent = byline;
   return article;
 }
