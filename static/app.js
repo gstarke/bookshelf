@@ -227,7 +227,8 @@ function openEditor(article, book) {
   editor.elements.title.value = book.title;
   editor.elements.author.value = book.author;
   editor.elements.published_date.value = book.published_date;
-  editor.elements.progress.value = book.progress;
+  editor.elements.progress_value.value = book.progress_value;
+  editor.elements.progress_type.value = book.progress_type;
   editor.elements.notes.value = book.notes;
   editor.querySelector(".cancel").addEventListener("click", () => editor.remove());
   editor.addEventListener("submit", async (event) => {
