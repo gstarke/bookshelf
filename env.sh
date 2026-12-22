@@ -24,4 +24,4 @@ load_secret "private/oauth-client-secret.txt" "GOOGLE_CLIENT_SECRET"
 load_secret "private/flask-secret-key.txt" "FLASK_SECRET_KEY"
 
 # google books api setup
-load_secret "private/api-key.txt" "GOOGLE_BOOKS_API_KEY"
+load_secret "private/books-api-key.txt" "GOOGLE_BOOKS_API_KEY"
