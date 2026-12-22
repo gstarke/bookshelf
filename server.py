@@ -2,10 +2,12 @@
 """Local reading list. Run: python3 server.py"""
 
 import os
+import secrets
 import sqlite3
 from pathlib import Path
 from flask import Flask, request, redirect, session, jsonify, send_from_directory, abort
 from google_auth_oauthlib.flow import Flow
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
@@ -16,16 +18,24 @@ DB_PATH = DATA / "books.db"
 PROTOCOL = "https"
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID")
 GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET")
-HOST = os.environ.get("HOST", "127.0.0.1")
+# Set on Railway, whose edge terminates HTTPS and forwards plain HTTP to the app.
+PUBLIC_DOMAIN = os.environ.get("RAILWAY_PUBLIC_DOMAIN")
+HOST = os.environ.get("HOST", "0.0.0.0" if PUBLIC_DOMAIN else "127.0.0.1")
 PORT = int(os.environ.get("PORT", 8765))
-GOOGLE_REDIRECT_URI = f"{PROTOCOL}://{HOST}:{PORT}/auth/callback"
+ORIGIN = f"{PROTOCOL}://{PUBLIC_DOMAIN or f'{HOST}:{PORT}'}"
+GOOGLE_REDIRECT_URI = f"{ORIGIN}/auth/callback"
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("FLASK_SECRET_KEY", "super-secret-key-change-me")
+# The fallback in this repository is public, so never use it on a public domain.
+app.secret_key = os.environ.get("FLASK_SECRET_KEY") or (
+    secrets.token_hex(32) if PUBLIC_DOMAIN else "super-secret-key-change-me"
+)
 app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",
-    SESSION_COOKIE_SECURE=False,
+    SESSION_COOKIE_SECURE=bool(PUBLIC_DOMAIN),
 )
+if PUBLIC_DOMAIN:
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 
 STATUSES = ("want", "reading", "finished")
 
@@ -312,12 +322,11 @@ def delete_book(book_id):
 
 if __name__ == "__main__":
     connect().close()
-    cert_file = os.environ.get("SSL_CERT_FILE")
-    key_file = os.environ.get("SSL_KEY_FILE")
-    ssl_context = (cert_file, key_file) if cert_file and key_file else "adhoc"
-    app.run(
-        host=HOST,
-        port=PORT,
-        debug=True,
-        ssl_context=ssl_context
-    )
+    if PUBLIC_DOMAIN:
+        # No TLS here, and no debugger: it allows running code from the browser.
+        app.run(host=HOST, port=PORT, debug=False)
+    else:
+        cert_file = os.environ.get("SSL_CERT_FILE")
+        key_file = os.environ.get("SSL_KEY_FILE")
+        ssl_context = (cert_file, key_file) if cert_file and key_file else "adhoc"
+        app.run(host=HOST, port=PORT, debug=True, ssl_context=ssl_context)
