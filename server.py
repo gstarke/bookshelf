@@ -143,8 +143,12 @@ def search_google_books():
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(req) as response:
             data = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        return jsonify({"error": f"Google Books API HTTP error: {e.code} {e.reason}"}), 500
+    except urllib.error.URLError as e:
+        return jsonify({"error": f"Google Books API network error: {e.reason}"}), 500
     except Exception as e:
-        return jsonify({"error": f"Google Books API error ({type(e).__name__}): {str(e)}"}), 500
+        return jsonify({"error": f"Google Books API unexpected error ({type(e).__name__}): {str(e)}"}), 500
     
     results = []
     for item in data.get("items", []):
