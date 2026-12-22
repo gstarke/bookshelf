@@ -19,6 +19,17 @@
       </div>
     </header>
 
+    <div class="google-search-container">
+      <div class="search-box">
+        <label for="google-search-input">Find a book on Google Books</label>
+        <div class="search-input-group">
+          <input id="google-search-input" type="search" placeholder="Search by title, author, or ISBN" autocomplete="off">
+          <button type="button" id="google-search-button">Search</button>
+        </div>
+      </div>
+      <div id="google-results" class="google-results" hidden></div>
+    </div>
+
     <form id="add-form" class="add-card">
       <div class="field grow">
         <label for="title">Title</label>

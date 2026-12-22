@@ -4,6 +4,8 @@
 import os
 import secrets
 import sqlite3
+import urllib.request
+import json
 from pathlib import Path
 from flask import Flask, request, redirect, session, jsonify, send_from_directory, abort
 from google_auth_oauthlib.flow import Flow
@@ -127,6 +129,42 @@ def get_reader_id():
     with connect() as conn:
         row = conn.execute("SELECT id FROM readers WHERE email = ?", (email,)).fetchone()
         return row["id"] if row else None
+
+@app.route("/api/books/search")
+@login_required
+def search_google_books():
+    query = request.args.get("q")
+    if not query:
+        return jsonify({"error": "Query parameter 'q' is required"}), 400
+    
+    # Google Books API endpoint
+    url = f"https://www.googleapis.com/books/v1/volumes?q={urllib.request.quote(query)}"
+    try:
+        with urllib.request.urlopen(url) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except Exception as e:
+        return jsonify({"error": f"Google Books API error: {str(e)}"}), 500
+    
+    results = []
+    for item in data.get("items", []):
+        info = item.get("volumeInfo", {})
+        # Extract authors (Google Books API returns a list)
+        authors = info.get("authors", [])
+        author_name = ", ".join(authors) if authors else "Unknown Author"
+        
+        # Extract published date (format varies, but we try to get it)
+        published_date = info.get("publishedDate", "Unknown")
+        
+        results.append({
+            "google_id": item.get("id"),
+            "title": info.get("title", "Unknown Title"),
+            "author": author_name,
+            "published_date": published_date,
+            "description": info.get("description", ""),
+            "preview_link": info.get("previewLink", ""),
+        })
+    
+    return jsonify(results)
 
 @app.route("/")
 def index():

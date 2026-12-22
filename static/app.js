@@ -19,6 +19,10 @@ const form = document.querySelector("#add-form");
 const formError = document.querySelector("#form-error");
 const searchEl = document.querySelector("#search");
 
+const googleSearchInput = document.querySelector("#google-search-input");
+const googleSearchButton = document.querySelector("#google-search-button");
+const googleResultsEl = document.querySelector("#google-results");
+
 function showBanner(message) {
   bannerEl.hidden = !message;
   bannerEl.textContent = message || "";
@@ -305,6 +309,68 @@ document.querySelector(".filters").addEventListener("click", (event) => {
 searchEl.addEventListener("input", () => {
   state.query = searchEl.value;
   render();
+});
+
+async function searchGoogleBooks() {
+  const query = googleSearchInput.value.trim();
+  if (!query) return;
+
+  googleResultsEl.hidden = false;
+  googleResultsEl.innerHTML = "<p>Searching Google Books...</p>";
+
+  try {
+    const results = await request(`/api/books/search?q=${encodeURIComponent(query)}`);
+    renderGoogleResults(results);
+  } catch (error) {
+    googleResultsEl.innerHTML = `<p class="form-error">${error.message}</p>`;
+  }
+}
+
+function renderGoogleResults(results) {
+  if (!results.length) {
+    googleResultsEl.innerHTML = "<p>No books found. Try a different search.</p>";
+    return;
+  }
+
+  googleResultsEl.innerHTML = "";
+  for (const book of results) {
+    const card = document.createElement("div");
+    card.className = "google-result-card";
+    card.innerHTML = `
+      <div class="google-result-info">
+        <h4>${book.title}</h4>
+        <p>${book.author} · ${book.published_date}</p>
+        ${book.description ? `<p class="google-result-description">${book.description}</p>` : ""}
+      </div>
+      <button type="button" class="add-google-book">Add to bookshelf</button>
+    `;
+    card.querySelector(".add-google-book").addEventListener("click", async () => {
+      try {
+        const newBook = await request("/api/books", {
+          method: "POST",
+          body: JSON.stringify({
+            title: book.title,
+            author: book.author,
+            published_date: book.published_date === "Unknown" ? "2000-01-01" : book.published_date.substring(0, 10),
+            status: "want",
+          }),
+        });
+        state.books = [newBook, ...state.books];
+        showBanner(`Added “${book.title}” to your bookshelf.`);
+        render();
+        googleResultsEl.hidden = true;
+        googleSearchInput.value = "";
+      } catch (error) {
+        showBanner(error.message);
+      }
+    });
+    googleResultsEl.append(card);
+  }
+}
+
+googleSearchButton.addEventListener("click", searchGoogleBooks);
+googleSearchInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") searchGoogleBooks();
 });
 
 loadBooks().catch((error) => {
