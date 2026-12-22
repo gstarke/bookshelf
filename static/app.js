@@ -15,8 +15,7 @@ const state = {
 const listEl = document.querySelector("#list");
 const summaryEl = document.querySelector("#summary");
 const bannerEl = document.querySelector("#banner");
-const form = document.querySelector("#add-form");
-const formError = document.querySelector("#form-error");
+
 const searchEl = document.querySelector("#search");
 
 const googleSearchInput = document.querySelector("#google-search-input");
@@ -270,34 +269,7 @@ function openEditor(article, book) {
   editor.elements.title.focus();
 }
 
-form.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  formError.hidden = true;
-  const payload = {
-    title: form.elements.title.value,
-    author: form.elements.author.value,
-    published_date: form.elements.published_date.value,
-    progress_value: form.elements.progress_value.value,
-    progress_type: form.elements.progress_type.value,
-    status: form.elements.status.value,
-    notes: form.elements.notes.value,
-  };
-  try {
-    const book = await request("/api/books", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
-    state.books = [book, ...state.books];
-    form.reset();
-    state.filter = book.status === "want" ? state.filter : state.filter;
-    showBanner("");
-    render();
-    form.elements.title.focus();
-  } catch (error) {
-    formError.hidden = false;
-    formError.textContent = error.message;
-  }
-});
+
 
 document.querySelector(".filters").addEventListener("click", (event) => {
   const button = event.target.closest(".filter");

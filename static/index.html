@@ -30,44 +30,7 @@
       <div id="google-results" class="google-results" hidden></div>
     </div>
 
-    <form id="add-form" class="add-card">
-      <div class="field grow">
-        <label for="title">Title</label>
-        <input id="title" name="title" required maxlength="300" autocomplete="off" placeholder="The book">
-      </div>
-      <div class="field">
-        <label for="author">Author</label>
-        <input id="author" name="author" required maxlength="200" autocomplete="off" placeholder="Writer's name">
-      </div>
-      <div class="field">
-        <label for="published_date">Published</label>
-        <input id="published_date" type="date" name="published_date" required autocomplete="off">
-      </div>
-      <div class="field status-field">
-        <label for="status">Shelf</label>
-        <select id="status" name="status">
-          <option value="want">Want to read</option>
-          <option value="reading">Reading</option>
-          <option value="finished">Finished</option>
-        </select>
-      </div>
-      <div class="field progress-field">
-        <label>Progress</label>
-        <div class="progress-inputs">
-          <input id="progress_value" name="progress_value" type="number" min="0" placeholder="0">
-          <select id="progress_type" name="progress_type">
-            <option value="percent">%</option>
-            <option value="page">Page</option>
-          </select>
-        </div>
-      </div>
-      <div class="field notes-field">
-        <label for="notes">Notes</label>
-        <input id="notes" name="notes" maxlength="5000" autocomplete="off" placeholder="Why it belongs here">
-      </div>
-      <button type="submit" class="add-button">Add book</button>
-      <p id="form-error" class="form-error" hidden></p>
-    </form>
+
 
     <div class="toolbar">
       <div class="filters" role="tablist" aria-label="Shelf">
