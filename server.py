@@ -21,6 +21,7 @@ DB_PATH = DATA / "books.db"
 PROTOCOL = "https"
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID")
 GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET")
+GOOGLE_BOOKS_API_KEY = os.environ.get("GOOGLE_BOOKS_API_KEY")
 # Set on Railway, whose edge terminates HTTPS and forwards plain HTTP to the app.
 PUBLIC_DOMAIN = os.environ.get("RAILWAY_PUBLIC_DOMAIN")
 HOST = os.environ.get("HOST", "0.0.0.0" if PUBLIC_DOMAIN else "127.0.0.1")
@@ -140,6 +141,8 @@ def search_google_books():
     
     # Google Books API endpoint
     url = f"https://www.googleapis.com/books/v1/volumes?q={urllib.request.quote(query)}"
+    if GOOGLE_BOOKS_API_KEY:
+        url += f"&key={urllib.request.quote(GOOGLE_BOOKS_API_KEY)}"
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         context = ssl._create_unverified_context()
