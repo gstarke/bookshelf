@@ -89,6 +89,7 @@ function bookCard(book) {
         </label>
         <div class="row-buttons">
           <button type="button" class="text-button edit">Edit</button>
+          <button type="button" class="text-button finished">Finished</button>
           <button type="button" class="text-button danger delete">Remove</button>
         </div>
       </div>
@@ -202,6 +203,20 @@ listEl.addEventListener("click", async (event) => {
       state.books = state.books.filter((item) => item.id !== id);
       showBanner("");
       render();
+    } catch (error) {
+      showBanner(error.message);
+    }
+    return;
+  }
+
+  if (event.target.closest(".finished")) {
+    try {
+      const updated = await request(`/api/books/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "finished" }),
+      });
+      replaceBook(updated);
+      showBanner(`Marked “${updated.title}” as finished!`);
     } catch (error) {
       showBanner(error.message);
     }
