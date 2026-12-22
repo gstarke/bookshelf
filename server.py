@@ -140,10 +140,11 @@ def search_google_books():
     # Google Books API endpoint
     url = f"https://www.googleapis.com/books/v1/volumes?q={urllib.request.quote(query)}"
     try:
-        with urllib.request.urlopen(url) as response:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req) as response:
             data = json.loads(response.read().decode("utf-8"))
     except Exception as e:
-        return jsonify({"error": f"Google Books API error: {str(e)}"}), 500
+        return jsonify({"error": f"Google Books API error ({type(e).__name__}): {str(e)}"}), 500
     
     results = []
     for item in data.get("items", []):
