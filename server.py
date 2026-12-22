@@ -6,6 +6,7 @@ import secrets
 import sqlite3
 import urllib.request
 import json
+import ssl
 from pathlib import Path
 from flask import Flask, request, redirect, session, jsonify, send_from_directory, abort
 from google_auth_oauthlib.flow import Flow
@@ -141,7 +142,8 @@ def search_google_books():
     url = f"https://www.googleapis.com/books/v1/volumes?q={urllib.request.quote(query)}"
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req) as response:
+        context = ssl._create_unverified_context()
+        with urllib.request.urlopen(req, context=context) as response:
             data = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         return jsonify({"error": f"Google Books API HTTP error: {e.code} {e.reason}"}), 500
