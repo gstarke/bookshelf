@@ -360,6 +360,39 @@ googleSearchInput.addEventListener("keydown", (event) => {
   if (event.key === "Enter") searchGoogleBooks();
 });
 
+const settingsModal = document.querySelector("#settings-modal");
+const settingsButton = document.querySelector("#settings-button");
+const closeSettings = document.querySelector("#close-settings");
+const fbStatusEl = document.querySelector("#facebook-connection-status");
+
+async function updateFacebookStatus() {
+  try {
+    const status = await request("/api/user/facebook-status");
+    if (status.connected) {
+      fbStatusEl.innerHTML = `<p>✅ Connected to Facebook!</p>`;
+    } else {
+      fbStatusEl.innerHTML = `<a href="/login/facebook" class="connect-button">Connect to Facebook</a>`;
+    }
+  } catch (error) {
+    fbStatusEl.innerHTML = `<p class="form-error">Error checking Facebook status: ${error.message}</p>`;
+  }
+}
+
+settingsButton.addEventListener("click", () => {
+  settingsModal.hidden = false;
+  updateFacebookStatus();
+});
+
+closeSettings.addEventListener("click", () => {
+  settingsModal.hidden = true;
+});
+
+window.addEventListener("click", (event) => {
+  if (event.target === settingsModal) {
+    settingsModal.hidden = true;
+  }
+});
+
 loadBooks().catch((error) => {
   summaryEl.textContent = "Could not load your books";
   showBanner(error.message);

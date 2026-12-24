@@ -15,6 +15,7 @@
       </div>
       <div class="header-right">
         <p id="summary" class="summary">Loading your list…</p>
+        <button id="settings-button" class="settings-button">Settings</button>
         <a href="/logout" class="logout-link">Logout</a>
       </div>
     </header>
@@ -47,6 +48,21 @@
 
     <p id="banner" class="banner" hidden></p>
     <div id="list" class="list"></div>
+
+    <div id="settings-modal" class="modal" hidden>
+      <div class="modal-content">
+        <span class="close-button" id="close-settings">&times;</span>
+        <h2>Settings</h2>
+        <div class="settings-section">
+          <h3>Connections</h3>
+          <p>Link your Facebook account to share your reading progress with friends!</p>
+          <div id="facebook-connection-status">
+            <!-- This will be updated by JS -->
+            <a href="/login/facebook" class="connect-button">Connect to Facebook</a>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
   <script src="/app.js"></script>
   <noscript>Bookshelf needs JavaScript to show and edit your list.</noscript>

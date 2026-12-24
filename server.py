@@ -28,6 +28,9 @@ HOST = os.environ.get("HOST", "0.0.0.0" if PUBLIC_DOMAIN else "127.0.0.1")
 PORT = int(os.environ.get("PORT", 8765))
 ORIGIN = f"{PROTOCOL}://{PUBLIC_DOMAIN or f'{HOST}:{PORT}'}"
 GOOGLE_REDIRECT_URI = f"{ORIGIN}/auth/callback"
+FACEBOOK_CLIENT_ID = os.environ.get("FACEBOOK_CLIENT_ID")
+FACEBOOK_CLIENT_SECRET = os.environ.get("FACEBOOK_CLIENT_SECRET")
+FACEBOOK_REDIRECT_URI = f"{ORIGIN}/auth/facebook/callback"
 
 app = Flask(__name__)
 # The fallback in this repository is public, so never use it on a public domain.
@@ -88,6 +91,13 @@ def connect():
         conn.execute("ALTER TABLE books ADD COLUMN progress_type TEXT NOT NULL DEFAULT 'percent' CHECK (progress_type IN ('percent', 'page'))")
     if "reader_id" not in columns:
         conn.execute("ALTER TABLE books ADD COLUMN reader_id INTEGER REFERENCES readers(id)")
+    
+    reader_columns = {row[1] for row in conn.execute("PRAGMA table_info(readers)")}
+    if "facebook_id" not in reader_columns:
+        conn.execute("ALTER TABLE readers ADD COLUMN facebook_id TEXT")
+    if "facebook_access_token" not in reader_columns:
+        conn.execute("ALTER TABLE readers ADD COLUMN facebook_access_token TEXT")
+    
     conn.commit()
     return conn
 
@@ -239,10 +249,88 @@ def auth_callback():
     session["user_email"] = email
     return redirect("/")
 
+@app.route("/login/facebook")
+@login_required
+def login_facebook():
+    if not FACEBOOK_CLIENT_ID or not FACEBOOK_CLIENT_SECRET:
+        return "Facebook Client ID and Secret are not configured", 500
+    
+    # Scope for posting updates and basic profile
+    # Note: 'publish_actions' is deprecated. Use 'pages_manage_posts' for pages 
+    # or just 'public_profile' for basic info. 
+    # For a simple 'post update' feature, we'll assume the app has the necessary 
+    # permissions granted in the FB App Dashboard.
+    scopes = "public_profile,email"
+    url = (
+        f"https://www.facebook.com/v12.0/dialog/oauth?"
+        f"client_id={FACEBOOK_CLIENT_ID}&"
+        f"redirect_uri={FACEBOOK_REDIRECT_URI}&"
+        f"scope={scopes}&"
+        f"response_type=code"
+    )
+    return redirect(url)
+
+@app.route("/auth/facebook/callback")
+@login_required
+def auth_facebook_callback():
+    code = request.args.get("code")
+    if not code:
+        return "Missing code", 400
+    
+    try:
+        # Exchange code for access token
+        token_url = "https://graph.facebook.com/v12.0/oauth/access_token"
+        params = {
+            "client_id": FACEBOOK_CLIENT_ID,
+            "client_secret": FACEBOOK_CLIENT_SECRET,
+            "redirect_uri": FACEBOOK_REDIRECT_URI,
+            "code": code,
+        }
+        query = urllib.request.urlencode(params)
+        with urllib.request.urlopen(f"{token_url}?{query}") as response:
+            token_data = json.loads(response.read().decode("utf-8"))
+        
+        access_token = token_data.get("access_token")
+        if not access_token:
+            return "Failed to obtain access token", 400
+        
+        # Get Facebook User ID
+        me_url = f"https://graph.facebook.com/me?fields=id&access_token={access_token}"
+        with urllib.request.urlopen(me_url) as response:
+            me_data = json.loads(response.read().decode("utf-8"))
+        
+        fb_id = me_data.get("id")
+        if not fb_id:
+            return "Failed to obtain Facebook ID", 400
+        
+        # Update the readers table
+        reader_id = get_reader_id()
+        with connect() as conn:
+            conn.execute(
+                "UPDATE readers SET facebook_id = ?, facebook_access_token = ? WHERE id = ?",
+                (fb_id, access_token, reader_id)
+            )
+            conn.commit()
+            
+    except Exception as e:
+        return f"Facebook authentication failed: {str(e)}", 500
+    
+    return redirect("/")
+
 @app.route("/logout")
 def logout():
     session.pop("user_email", None)
     return redirect("/")
+
+@app.route("/api/user/facebook-status")
+@login_required
+def facebook_status():
+    reader_id = get_reader_id()
+    if not reader_id:
+        return jsonify({"error": "User not found"}), 404
+    with connect() as conn:
+        row = conn.execute("SELECT facebook_id FROM readers WHERE id = ?", (reader_id,)).fetchone()
+    return jsonify({"connected": bool(row["facebook_id"]) if row else False})
 
 @app.route("/api/books", methods=["GET"])
 @login_required
