@@ -357,6 +357,154 @@ input:focus, select:focus, button:focus-visible {
   border: 0;
 }
 
+/* Share button on finished cards */
+.text-button.share {
+  color: var(--finished);
+  font-weight: 600;
+}
+
+/* Copy-and-share modal */
+body.modal-open {
+  overflow: hidden;
+}
+
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.modal[hidden] {
+  display: none;
+}
+
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(34, 30, 25, 0.48);
+}
+
+.modal-content {
+  position: relative;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  width: min(520px, calc(100% - 1rem));
+  padding: 1.5rem;
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+.modal-content h3 {
+  margin: 0 2rem 0.35rem 0;
+  font-family: "Iowan Old Style", Palatino, Georgia, serif;
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+
+.modal-hint {
+  margin: 0 0 0.9rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.share-label {
+  display: block;
+  margin-bottom: 0.3rem;
+}
+
+.share-textarea {
+  width: 100%;
+  min-height: 5.5rem;
+  resize: vertical;
+  border: 1px solid var(--line);
+  background: #fff;
+  padding: 0.7rem;
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  border-radius: 2px;
+}
+
+.copy-status {
+  margin: 0.5rem 0 0;
+  color: var(--reading);
+  font-size: 0.88rem;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 0.6rem;
+  margin-top: 1rem;
+  flex-wrap: wrap;
+}
+
+.primary-button {
+  flex: 1 1 auto;
+  min-width: 9rem;
+  padding: 0.6rem 1rem;
+  background: #1877f2;
+  color: #fff;
+  border: 1px solid #1877f2;
+  cursor: pointer;
+  font-size: 0.92rem;
+  font-weight: 600;
+  border-radius: 4px;
+}
+
+.primary-button:hover {
+  background: #166fe0;
+}
+
+.secondary-button {
+  flex: 1 1 auto;
+  min-width: 9rem;
+  padding: 0.6rem 1rem;
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  text-decoration: none;
+  text-align: center;
+  font-size: 0.92rem;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.secondary-button:hover {
+  border-color: var(--ink);
+}
+
+.modal-footnote {
+  margin: 0.9rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.close-button {
+  position: absolute;
+  right: 0.8rem;
+  top: 0.7rem;
+  color: var(--muted);
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 1;
+  cursor: pointer;
+  border: none;
+  background: none;
+  padding: 0.2rem 0.4rem;
+}
+
+.close-button:hover {
+  color: var(--ink);
+}
+
 @media (max-width: 760px) {
   .mast, .toolbar { flex-direction: column; align-items: stretch; }
   .summary, .search input { text-align: left; min-width: 0; width: 100%; }

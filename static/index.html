@@ -30,8 +30,6 @@
       <div id="google-results" class="google-results" hidden></div>
     </div>
 
-
-
     <div class="toolbar">
       <div class="filters" role="tablist" aria-label="Shelf">
         <button type="button" class="filter is-active" data-status="all" role="tab" aria-selected="true">All</button>
@@ -48,6 +46,26 @@
     <p id="banner" class="banner" hidden></p>
     <div id="list" class="list"></div>
   </div>
+
+  <!-- Copy-and-share modal -->
+  <div id="share-modal" class="modal" hidden>
+    <div class="modal-backdrop" data-close-share></div>
+    <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
+      <button type="button" class="close-button" aria-label="Close share preview" data-close-share>&times;</button>
+      <h3 id="share-modal-title">Share to Facebook</h3>
+      <p class="modal-hint">Preview and edit your post. Nothing is posted automatically — you copy, then paste on Facebook and publish.</p>
+      <label class="share-label" for="share-draft">Post draft</label>
+      <textarea id="share-draft" class="share-textarea" rows="4" maxlength="2000"></textarea>
+      <p id="share-copy-status" class="copy-status" hidden></p>
+      <div class="modal-actions">
+        <button type="button" id="copy-share-button" class="primary-button">Copy post</button>
+        <button type="button" id="native-share-button" class="secondary-button" hidden>Share via…</button>
+        <a id="open-facebook-link" class="secondary-button" href="https://www.facebook.com/" target="_blank" rel="noopener noreferrer">Open Facebook</a>
+      </div>
+      <p class="modal-footnote">Your private notes stay out unless you add them here. Ratings can be added later — the app doesn't store them yet.</p>
+    </div>
+  </div>
+
   <script src="/app.js"></script>
   <noscript>Bookshelf needs JavaScript to show and edit your list.</noscript>
 </body>
