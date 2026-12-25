@@ -22,6 +22,19 @@ const googleSearchInput = document.querySelector("#google-search-input");
 const googleSearchButton = document.querySelector("#google-search-button");
 const googleResultsEl = document.querySelector("#google-results");
 
+// Share modal elements
+const shareModal = document.querySelector("#share-modal");
+const shareDraftEl = document.querySelector("#share-draft");
+const shareCopyStatusEl = document.querySelector("#share-copy-status");
+const copyShareButton = document.querySelector("#copy-share-button");
+const nativeShareButton = document.querySelector("#native-share-button");
+
+// Web Share API detection (mobile fallback)
+const canNativeShare = typeof navigator.share === "function";
+if (nativeShareButton) {
+  nativeShareButton.hidden = !canNativeShare;
+}
+
 function showBanner(message) {
   bannerEl.hidden = !message;
   bannerEl.textContent = message || "";
@@ -70,11 +83,23 @@ function optionList(selected) {
   ).join("");
 }
 
+function buildShareDraft(book) {
+  const title = (book.title || "this book").trim();
+  const author = (book.author || "").trim();
+  if (author) {
+    return `📚 Just finished ${title} by ${author}!`;
+  }
+  return `📚 Just finished ${title}!`;
+}
+
 function bookCard(book) {
   const article = document.createElement("article");
   article.className = "book";
   article.dataset.status = book.status;
   article.dataset.id = String(book.id);
+
+  const isFinished = book.status === "finished";
+
   article.innerHTML = `
     <div class="spine" aria-hidden="true"></div>
     <div class="book-body">
@@ -89,7 +114,10 @@ function bookCard(book) {
         </label>
         <div class="row-buttons">
           <button type="button" class="text-button edit">Edit</button>
-          <button type="button" class="text-button finished">Finished</button>
+          ${isFinished
+            ? `<button type="button" class="text-button share">Share</button>`
+            : `<button type="button" class="text-button finished">Finished</button>`
+          }
           <button type="button" class="text-button danger delete">Remove</button>
         </div>
       </div>
@@ -171,6 +199,107 @@ function flash(article, message) {
   note.textContent = message;
 }
 
+// ---- Share modal logic ----
+
+function openShareModal(book) {
+  if (!shareModal || !shareDraftEl) return;
+  shareDraftEl.value = buildShareDraft(book);
+  shareCopyStatusEl.hidden = true;
+  shareCopyStatusEl.textContent = "";
+  // Update native share button visibility per current support
+  if (nativeShareButton) {
+    const text = shareDraftEl.value;
+    const canShareText = canNativeShare && (!navigator.canShare || navigator.canShare({ text }));
+    nativeShareButton.hidden = !canShareText;
+  }
+  shareModal.hidden = false;
+  document.body.classList.add("modal-open");
+  // Focus textarea for quick edit (skip on touch to avoid keyboard jank)
+  requestAnimationFrame(() => shareDraftEl.focus());
+}
+
+function closeShareModal() {
+  if (!shareModal) return;
+  shareModal.hidden = true;
+  document.body.classList.remove("modal-open");
+}
+
+async function copyShareDraft() {
+  const text = shareDraftEl.value;
+  if (!text.trim()) {
+    shareCopyStatusEl.hidden = false;
+    shareCopyStatusEl.textContent = "Add some text before copying.";
+    return;
+  }
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      // Fallback for older browsers
+      shareDraftEl.select();
+      document.execCommand("copy");
+    }
+    shareCopyStatusEl.hidden = false;
+    shareCopyStatusEl.textContent = "Copied to clipboard — now open Facebook and paste.";
+    copyShareButton.textContent = "Copied!";
+    setTimeout(() => {
+      copyShareButton.textContent = "Copy post";
+    }, 2000);
+  } catch (error) {
+    // Clipboard failed (e.g. insecure context on old iOS) — try Web Share as fallback
+    if (canNativeShare) {
+      try {
+        await navigator.share({ text, title: "Bookshelf" });
+        shareCopyStatusEl.hidden = false;
+        shareCopyStatusEl.textContent = "Shared via system sheet.";
+        return;
+      } catch (shareError) {
+        if (shareError && shareError.name === "AbortError") return;
+      }
+    }
+    shareCopyStatusEl.hidden = false;
+    shareCopyStatusEl.textContent = "Copy failed — please select the text and press Ctrl+C / ⌘C, or use Share via…";
+  }
+}
+
+async function shareViaSystem() {
+  const text = shareDraftEl.value;
+  if (!text.trim()) {
+    shareCopyStatusEl.hidden = false;
+    shareCopyStatusEl.textContent = "Add some text before sharing.";
+    return;
+  }
+  try {
+    await navigator.share({ text, title: "Bookshelf" });
+    shareCopyStatusEl.hidden = false;
+    shareCopyStatusEl.textContent = "Shared — choose Facebook in the sheet to finish.";
+  } catch (error) {
+    if (error && error.name === "AbortError") return;
+    shareCopyStatusEl.hidden = false;
+    shareCopyStatusEl.textContent = "Sharing failed — try Copy post instead.";
+  }
+}
+
+if (copyShareButton) {
+  copyShareButton.addEventListener("click", copyShareDraft);
+}
+if (nativeShareButton) {
+  nativeShareButton.addEventListener("click", shareViaSystem);
+}
+
+if (shareModal) {
+  shareModal.addEventListener("click", (event) => {
+    if (event.target.closest("[data-close-share]")) {
+      closeShareModal();
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !shareModal.hidden) {
+      closeShareModal();
+    }
+  });
+}
+
 listEl.addEventListener("change", async (event) => {
   const select = event.target.closest(".status");
   if (!select) return;
@@ -220,6 +349,11 @@ listEl.addEventListener("click", async (event) => {
     } catch (error) {
       showBanner(error.message);
     }
+    return;
+  }
+
+  if (event.target.closest(".share")) {
+    openShareModal(book);
     return;
   }
 
@@ -283,8 +417,6 @@ function openEditor(article, book) {
   body.append(editor);
   editor.elements.title.focus();
 }
-
-
 
 document.querySelector(".filters").addEventListener("click", (event) => {
   const button = event.target.closest(".filter");
